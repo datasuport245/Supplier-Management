@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import LogoutButton from "@/components/LogoutButton";
-import ShareFormButton from "@/components/ShareFormButton";
 import SupplierRegistrationDisplay from "@/components/SupplierRegistrationDisplay";
 import SuppliersTableSection from "@/components/SuppliersTableSection";
 
@@ -14,7 +13,7 @@ export default function PortalWorkspace() {
     <div className="portal-shell">
       <div className="ambient-grid" aria-hidden="true" />
 
-      {/* Modern Glass Header (Single Logo + Share Form) */}
+      {/* Modern Glass Header (Single Logo) */}
       <header className="portal-header">
         <div className="portal-header-left">
           <button
@@ -40,7 +39,6 @@ export default function PortalWorkspace() {
         </div>
 
         <div className="portal-header-right">
-          <ShareFormButton />
           <div className="portal-admin-chip">
             <span className="portal-avatar" aria-hidden="true">A</span>
             <div className="portal-admin-info">
