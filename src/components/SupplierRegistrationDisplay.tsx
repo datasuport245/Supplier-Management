@@ -286,31 +286,32 @@ export default function SupplierRegistrationDisplay() {
         </div>
       </div>
 
-      {/* Horizontal Stepper Strip */}
-      <div className="srf-stepper" role="tablist" aria-label="Form sections">
-        {STEP_LINKS.map((step) => (
-          <button
-            key={step.id}
-            type="button"
-            onClick={() => jumpTo(step.id)}
-            className={`srf-step-btn${activeStep === step.id ? " is-active" : ""}`}
-          >
-            <span className="srf-step-num">{step.num}</span>
-            <span>{step.label}</span>
-          </button>
-        ))}
-      </div>
+      {/* Horizontal Stepper Strip + Guideline Note */}
+      <div className="srf-stepper-row">
+        <div className="srf-stepper" role="tablist" aria-label="Form sections">
+          {STEP_LINKS.map((step) => (
+            <button
+              key={step.id}
+              type="button"
+              onClick={() => jumpTo(step.id)}
+              className={`srf-step-btn${activeStep === step.id ? " is-active" : ""}`}
+            >
+              <span className="srf-step-num">{step.num}</span>
+              <span>{step.label}</span>
+            </button>
+          ))}
+        </div>
 
-      {/* Compact Guideline Note */}
-      <div className="srf-note-line">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="16" x2="12" y2="12" />
-          <line x1="12" y1="8" x2="12.01" y2="8" />
-        </svg>
-        <span>
-          Fields and attachments marked with <strong className="req">*</strong> are mandatory.
-        </span>
+        <div className="srf-note-line">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span>
+            Fields and attachments marked with <strong className="req">*</strong> are mandatory.
+          </span>
+        </div>
       </div>
 
       <form onSubmit={handleView} autoComplete="off" className="srf-form">
