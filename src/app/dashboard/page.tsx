@@ -29,20 +29,22 @@ const MODULES: ModuleItem[] = [
   {
     id: "module-2",
     code: "02",
-    title: "Under Progress",
-    subtitle: "Module 02",
+    title: "Supplier Approval",
+    subtitle: "Accept / Reject Queue",
     backDesc:
-      "This module is currently under development and will be available for operations soon.",
-    status: "progress",
+      "Review submitted registration forms and attached documents, then accept or reject entries with remarks.",
+    href: "/modules/supplier-registration?view=approval",
+    status: "active",
   },
   {
     id: "module-3",
     code: "03",
-    title: "Under Progress",
-    subtitle: "Module 03",
+    title: "Master Lists",
+    subtitle: "Suppliers, Items, Stores & BOM",
     backDesc:
-      "This module is currently under development and will be available for operations soon.",
-    status: "progress",
+      "Manage approved suppliers, raw materials/finished goods catalog, store locations, and bill of materials.",
+    href: "/modules/supplier-registration?view=master",
+    status: "active",
   },
 ];
 
