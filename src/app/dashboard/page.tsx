@@ -29,22 +29,20 @@ const MODULES: ModuleItem[] = [
   {
     id: "module-2",
     code: "02",
-    title: "Supplier Approval",
-    subtitle: "Accept / Reject Queue",
+    title: "Under Progress",
+    subtitle: "Module 02",
     backDesc:
-      "Review submitted registration forms and attached documents, then accept or reject entries with remarks.",
-    href: "/modules/supplier-registration?view=approval",
-    status: "active",
+      "This module is currently under development and will be available for operations soon.",
+    status: "progress",
   },
   {
     id: "module-3",
     code: "03",
-    title: "Master Lists",
-    subtitle: "Suppliers, Items, Stores & BOM",
+    title: "Under Progress",
+    subtitle: "Module 03",
     backDesc:
-      "Manage approved suppliers, raw materials/finished goods catalog, store locations, and bill of materials.",
-    href: "/modules/supplier-registration?view=master",
-    status: "active",
+      "This module is currently under development and will be available for operations soon.",
+    status: "progress",
   },
 ];
 
@@ -117,37 +115,50 @@ export default async function DashboardPage() {
                       )}
                     </div>
 
-                    <div className="flip-icon-wrap" aria-hidden="true">
+                    <div
+                      className={`flip-icon-wrap${isActive ? " is-form-3d" : " is-construction-3d"}`}
+                      aria-hidden="true"
+                    >
                       {isActive ? (
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="28"
-                          height="28"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.9"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                          <line x1="16" y1="13" x2="8" y2="13" />
-                          <line x1="16" y1="17" x2="8" y2="17" />
-                          <line x1="10" y1="9" x2="8" y2="9" />
-                        </svg>
+                        <div className="f3d-scene">
+                          <div className="f3d-shadow" />
+                          <div className="f3d-board">
+                            <div className="f3d-clip" />
+                            <div className="f3d-paper">
+                              <span className="f3d-line l1" />
+                              <span className="f3d-line l2" />
+                              <span className="f3d-line l3" />
+                              <span className="f3d-sign" />
+                            </div>
+                          </div>
+                          <div className="f3d-badge">
+                            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3.5 8.5l3 3 6-6.5" />
+                            </svg>
+                          </div>
+                        </div>
                       ) : (
-                        <svg
-                          className="live-spin"
-                          viewBox="0 0 24 24"
-                          width="28"
-                          height="28"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        >
-                          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-                        </svg>
+                        <div className="c3d-scene">
+                          <div className="c3d-shadow" />
+                          <div className="c3d-object">
+                            <div className="c3d-beacons">
+                              <span className="c3d-beacon b-left" />
+                              <span className="c3d-beacon b-right" />
+                            </div>
+                            <div className="c3d-board">
+                              <div className="c3d-stripes" />
+                              <div className="c3d-gloss" />
+                            </div>
+                            <div className="c3d-legs">
+                              <span className="c3d-leg" />
+                              <span className="c3d-leg" />
+                            </div>
+                          </div>
+                          <div className="c3d-cone">
+                            <span className="c3d-cone-stripe" />
+                            <span className="c3d-cone-base" />
+                          </div>
+                        </div>
                       )}
                     </div>
 

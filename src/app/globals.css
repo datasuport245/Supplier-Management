@@ -3412,3 +3412,388 @@ body {
     grid-column: span 1;
   }
 }
+
+/* ==================== 3D ROAD CONSTRUCTION ICON ==================== */
+.flip-icon-wrap.is-construction-3d {
+  width: 96px;
+  height: 76px;
+  padding: 0;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 55%, #fde68a 100%);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.8),
+    0 10px 24px rgba(217, 119, 6, 0.16);
+  perspective: 260px;
+  overflow: visible;
+}
+
+.c3d-scene {
+  position: relative;
+  width: 84px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+}
+
+.c3d-shadow {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 58px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(120, 53, 15, 0.28) 0%, rgba(120, 53, 15, 0) 75%);
+  transform: translateX(-50%);
+  animation: c3d-shadow-pulse 2.4s ease-in-out infinite;
+}
+
+.c3d-object {
+  position: relative;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-style: preserve-3d;
+  animation: c3d-float-tilt 2.4s ease-in-out infinite;
+  z-index: 2;
+  margin-right: 8px;
+}
+
+.c3d-beacons {
+  width: 40px;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: -2px;
+  z-index: 3;
+}
+
+.c3d-beacon {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 55%, #b45309 100%);
+  border: 1.5px solid #78350f;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+}
+
+.c3d-beacon.b-left {
+  animation: c3d-blink 1.1s ease-in-out infinite;
+}
+
+.c3d-beacon.b-right {
+  animation: c3d-blink 1.1s ease-in-out infinite 0.55s;
+}
+
+.c3d-board {
+  position: relative;
+  width: 56px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 2px solid #92400e;
+  background: #f59e0b;
+  box-shadow:
+    0 4px 0 #b45309,
+    0 7px 12px rgba(120, 53, 15, 0.25);
+}
+
+.c3d-stripes {
+  position: absolute;
+  inset: -4px -24px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f59e0b 0px,
+    #f59e0b 8px,
+    #1e293b 8px,
+    #1e293b 15px
+  );
+  animation: c3d-stripe-scroll 1.6s linear infinite;
+}
+
+.c3d-gloss {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.06) 48%,
+    rgba(0, 0, 0, 0.16) 100%
+  );
+  pointer-events: none;
+}
+
+.c3d-legs {
+  width: 40px;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.c3d-leg {
+  width: 6px;
+  height: 15px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #94a3b8 0%, #e2e8f0 45%, #475569 100%);
+  border: 1px solid #334155;
+  box-shadow: 0 2px 3px rgba(15, 23, 42, 0.25);
+}
+
+/* Mini 3D traffic cone beside the barrier */
+.c3d-cone {
+  position: absolute;
+  right: 4px;
+  bottom: 8px;
+  width: 20px;
+  height: 24px;
+  z-index: 3;
+  animation: c3d-cone-bob 2.4s ease-in-out infinite 0.3s;
+}
+
+.c3d-cone::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 0;
+  bottom: 4px;
+  background: linear-gradient(90deg, #ea580c 0%, #fb923c 42%, #c2410c 100%);
+  clip-path: polygon(36% 0%, 64% 0%, 100% 100%, 0% 100%);
+  filter: drop-shadow(0 2px 2px rgba(124, 45, 18, 0.35));
+}
+
+.c3d-cone-stripe {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 9px;
+  height: 4px;
+  background: linear-gradient(90deg, #e2e8f0, #ffffff, #cbd5e1);
+  clip-path: polygon(18% 0%, 82% 0%, 96% 100%, 4% 100%);
+  z-index: 2;
+}
+
+.c3d-cone-base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  height: 5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #ea580c 0%, #9a3412 100%);
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.3);
+}
+
+@keyframes c3d-float-tilt {
+  0%,
+  100% {
+    transform: translateY(0px) rotateY(-14deg) rotateX(6deg);
+  }
+  50% {
+    transform: translateY(-4px) rotateY(14deg) rotateX(2deg);
+  }
+}
+
+@keyframes c3d-shadow-pulse {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateX(-50%) scale(0.84);
+    opacity: 0.55;
+  }
+}
+
+@keyframes c3d-stripe-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(21px);
+  }
+}
+
+@keyframes c3d-blink {
+  0%,
+  100% {
+    opacity: 0.45;
+    box-shadow: 0 0 2px rgba(245, 158, 11, 0.3);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 12px rgba(245, 158, 11, 0.95),
+      0 0 22px rgba(251, 191, 36, 0.7);
+  }
+}
+
+@keyframes c3d-cone-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+/* ==================== 3D SUPPLIER FORM ICON ==================== */
+.flip-icon-wrap.is-form-3d {
+  width: 96px;
+  height: 76px;
+  padding: 0;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #f0f9ff 0%, #e0f2fe 55%, #dbeafe 100%);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.85),
+    0 10px 24px rgba(2, 132, 199, 0.16);
+  perspective: 260px;
+  overflow: visible;
+}
+
+.f3d-scene {
+  position: relative;
+  width: 84px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+}
+
+.f3d-shadow {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 48px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(3, 105, 161, 0.28) 0%, rgba(3, 105, 161, 0) 75%);
+  transform: translateX(-50%);
+  animation: c3d-shadow-pulse 2.6s ease-in-out infinite;
+}
+
+.f3d-board {
+  position: relative;
+  width: 42px;
+  height: 50px;
+  border-radius: 8px;
+  padding: 8px 4px 4px;
+  background: linear-gradient(145deg, #0ea5e9 0%, #0284c7 65%, #0369a1 100%);
+  border: 1.5px solid #075985;
+  box-shadow:
+    0 4px 0 #075985,
+    0 8px 14px rgba(3, 105, 161, 0.28);
+  transform-style: preserve-3d;
+  animation: f3d-float-tilt 2.6s ease-in-out infinite;
+  z-index: 2;
+  margin-right: 6px;
+}
+
+.f3d-clip {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 100%);
+  border: 1px solid #475569;
+  box-shadow: 0 2px 3px rgba(15, 23, 42, 0.25);
+}
+
+.f3d-paper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  padding: 6px 5px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.f3d-line {
+  display: block;
+  height: 3.5px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transform-origin: left center;
+}
+
+.f3d-line.l1 {
+  width: 90%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  animation: f3d-fill 2.6s ease-in-out infinite;
+}
+
+.f3d-line.l2 {
+  width: 78%;
+  animation: f3d-fill 2.6s ease-in-out infinite 0.25s;
+}
+
+.f3d-line.l3 {
+  width: 64%;
+  animation: f3d-fill 2.6s ease-in-out infinite 0.5s;
+}
+
+.f3d-sign {
+  margin-top: auto;
+  align-self: flex-end;
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: #10b981;
+  opacity: 0.9;
+}
+
+.f3d-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #34d399 0%, #10b981 55%, #059669 100%);
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 3px 0 #047857,
+    0 6px 12px rgba(5, 150, 105, 0.35);
+  z-index: 3;
+  animation: c3d-cone-bob 2.6s ease-in-out infinite 0.4s;
+}
+
+@keyframes f3d-float-tilt {
+  0%,
+  100% {
+    transform: translateY(0px) rotateY(-12deg) rotateX(6deg);
+  }
+  50% {
+    transform: translateY(-4px) rotateY(12deg) rotateX(2deg);
+  }
+}
+
+@keyframes f3d-fill {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scaleX(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}

@@ -36,6 +36,7 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierRow | null>(null);
 
   // Item modal state
   const [itemModalOpen, setItemModalOpen] = useState(false);
@@ -454,18 +455,19 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
                   <th>GST No.</th>
                   <th>Turn Over</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && suppliers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="srf-table-empty">
+                    <td colSpan={9} className="srf-table-empty">
                       Loading approved suppliers...
                     </td>
                   </tr>
                 ) : filteredSuppliers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="srf-table-empty">
+                    <td colSpan={9} className="srf-table-empty">
                       No approved suppliers yet.{" "}
                       {onGoToApproval && (
                         <button
@@ -497,6 +499,15 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
                       <td className="srf-td-bold">{sup.turnOver || "—"}</td>
                       <td>
                         <span className="appr-status-badge is-accepted">Approved</span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSupplier(sup)}
+                          className="appr-btn appr-btn-view"
+                        >
+                          View
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -726,6 +737,141 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
           <span>Hard deletes disabled to preserve audit trail.</span>
         </div>
       </div>
+
+      {/* APPROVED SUPPLIER VIEW MODAL */}
+      {selectedSupplier && (
+        <div
+          className="srf-modal-backdrop"
+          onClick={() => setSelectedSupplier(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="appr-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="srf-modal-head">
+              <div>
+                <h3>{selectedSupplier.supplierName || "Approved Supplier"}</h3>
+                <p>
+                  Sr. No.: <strong>{selectedSupplier.srNo}</strong> • Status:{" "}
+                  <strong>Approved</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                className="srf-modal-close"
+                onClick={() => setSelectedSupplier(null)}
+                aria-label="Close"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="appr-modal-body">
+              <div className="appr-detail-grid appr-detail-grid-3">
+                <div className="ml-span-2">
+                  <span className="appr-detail-label">Address</span>
+                  <strong>{selectedSupplier.address || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Pincode</span>
+                  <strong className="srf-mono">{selectedSupplier.pincode || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">City / State</span>
+                  <strong>
+                    {[selectedSupplier.city, selectedSupplier.state].filter(Boolean).join(", ") ||
+                      "—"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Contact Person</span>
+                  <strong>{selectedSupplier.contactPerson || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Phone / Email</span>
+                  <strong>
+                    {[selectedSupplier.phone, selectedSupplier.email].filter(Boolean).join(" • ") ||
+                      "—"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Industry</span>
+                  <strong>{selectedSupplier.industry || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">GST No.</span>
+                  <strong className="srf-mono">{selectedSupplier.gstNo || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Annual Turnover</span>
+                  <strong>{selectedSupplier.turnOver || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Payment Terms</span>
+                  <strong>{selectedSupplier.paymentTerms || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Capacity</span>
+                  <strong>{selectedSupplier.capacity || "—"}</strong>
+                </div>
+                <div>
+                  <span className="appr-detail-label">Min Batch Size</span>
+                  <strong>{selectedSupplier.minimumBatchSize || "—"}</strong>
+                </div>
+              </div>
+
+              {selectedSupplier.approvalRemark && (
+                <div className="appr-meta-note">
+                  <strong>Approval Remark:</strong> {selectedSupplier.approvalRemark}
+                </div>
+              )}
+
+              {selectedSupplier.documents && selectedSupplier.documents.length > 0 && (
+                <div className="appr-docs-box">
+                  <div className="appr-docs-head">
+                    <span>Attached Documents</span>
+                  </div>
+                  <div className="appr-docs-list">
+                    {selectedSupplier.documents.map((doc, i) => (
+                      <a
+                        key={`${doc.name}-${i}`}
+                        href={doc.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="appr-doc-item"
+                      >
+                        <span className="appr-doc-type">{doc.type || "FILE"}</span>
+                        <span className="appr-doc-name">{doc.name}</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="appr-modal-foot">
+              {onGoToApproval && (
+                <button
+                  type="button"
+                  className="appr-btn appr-btn-view appr-btn-lg"
+                  onClick={() => {
+                    setSelectedSupplier(null);
+                    onGoToApproval();
+                  }}
+                >
+                  Edit Status in Approval →
+                </button>
+              )}
+              <button
+                type="button"
+                className="appr-btn appr-btn-accept appr-btn-lg"
+                style={{ marginLeft: "auto" }}
+                onClick={() => setSelectedSupplier(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ADD / EDIT ITEM MODAL */}
       {itemModalOpen && (
