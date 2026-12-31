@@ -1,13 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LogoutButton from "@/components/LogoutButton";
 import SupplierRegistrationDisplay from "@/components/SupplierRegistrationDisplay";
 import SuppliersTableSection from "@/components/SuppliersTableSection";
+import SupplierApprovalSection from "@/components/SupplierApprovalSection";
+import MasterListsSection from "@/components/MasterListsSection";
 
-export default function PortalWorkspace() {
+export type WorkspaceView = "registration" | "approval" | "master";
+
+interface PortalWorkspaceProps {
+  initialView?: WorkspaceView;
+}
+
+export default function PortalWorkspace({ initialView = "registration" }: PortalWorkspaceProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeView, setActiveView] = useState<WorkspaceView>(initialView);
+  const [pendingCount, setPendingCount] = useState<number>(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/suppliers", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled) return;
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        const pending = rows.filter(
+          (r: { approvalStatus?: string }) =>
+            !r?.approvalStatus || r.approvalStatus === "Pending"
+        ).length;
+        setPendingCount(pending);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="portal-shell">
@@ -69,7 +98,14 @@ export default function PortalWorkspace() {
                   <span className="portal-nav-label">Dashboard</span>
                 </Link>
 
-                <button type="button" className="portal-nav-item is-active">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView("registration");
+                    setSidebarOpen(false);
+                  }}
+                  className={`portal-nav-item${activeView === "registration" ? " is-active" : ""}`}
+                >
                   <span className="portal-nav-icon">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -79,7 +115,55 @@ export default function PortalWorkspace() {
                     </svg>
                   </span>
                   <span className="portal-nav-label">Supplier Registration</span>
-                  <span className="portal-live-dot" title="Active" />
+                  {activeView === "registration" && (
+                    <span className="portal-live-dot" title="Active" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView("approval");
+                    setSidebarOpen(false);
+                  }}
+                  className={`portal-nav-item${activeView === "approval" ? " is-active" : ""}`}
+                >
+                  <span className="portal-nav-icon">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 11l3 3L22 4" />
+                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                    </svg>
+                  </span>
+                  <span className="portal-nav-label">Approval</span>
+                  {pendingCount > 0 && (
+                    <span
+                      className="portal-nav-count"
+                      title={`${pendingCount} pending approval`}
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView("master");
+                    setSidebarOpen(false);
+                  }}
+                  className={`portal-nav-item${activeView === "master" ? " is-active" : ""}`}
+                >
+                  <span className="portal-nav-icon">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <ellipse cx="12" cy="5" rx="9" ry="3" />
+                      <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                    </svg>
+                  </span>
+                  <span className="portal-nav-label">Master Lists</span>
+                  {activeView === "master" && (
+                    <span className="portal-live-dot" title="Active" />
+                  )}
                 </button>
               </nav>
             </div>
@@ -104,10 +188,18 @@ export default function PortalWorkspace() {
           />
         )}
 
-        {/* Full-Width Stretched Native Display Form + Bottom Sheet Table */}
+        {/* Main Active View */}
         <main className="portal-main">
-          <SupplierRegistrationDisplay />
-          <SuppliersTableSection />
+          {activeView === "registration" ? (
+            <>
+              <SupplierRegistrationDisplay />
+              <SuppliersTableSection />
+            </>
+          ) : activeView === "approval" ? (
+            <SupplierApprovalSection onPendingCountChange={setPendingCount} />
+          ) : (
+            <MasterListsSection onGoToApproval={() => setActiveView("approval")} />
+          )}
         </main>
       </div>
     </div>
