@@ -16,6 +16,7 @@ import {
   saveBomToFirestore,
   saveItemToFirestore,
   saveLocationToFirestore,
+  seedMasterToFirestore,
   updateBomStatusInFirestore,
   updateItemStatusInFirestore,
   updateLocationStatusInFirestore,
@@ -41,10 +42,16 @@ export async function GET() {
     return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
+  const store = getMasterDataStore();
+
   if (isFirebaseConfigured()) {
     try {
       const fsData = await fetchMasterFromFirestore();
       if (fsData && (fsData.items.length || fsData.locations.length || fsData.boms.length)) {
+        // Keep in-memory mirror aligned with Firestore
+        store.items = fsData.items;
+        store.locations = fsData.locations;
+        store.boms = fsData.boms;
         return NextResponse.json({
           ok: true,
           source: "firebase",
@@ -53,15 +60,37 @@ export async function GET() {
           boms: fsData.boms,
         });
       }
-    } catch {
-      // Fallback below if Firestore rules aren't configured yet
+
+      // First run with empty Firestore: auto-seed initial master lists into Firestore
+      await seedMasterToFirestore({
+        items: store.items,
+        locations: store.locations,
+        boms: store.boms,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        source: "firebase",
+        seeded: true,
+        items: store.items,
+        locations: store.locations,
+        boms: store.boms,
+      });
+    } catch (err) {
+      return NextResponse.json({
+        ok: true,
+        source: "preview",
+        warning: err instanceof Error ? err.message : "Unable to read/write Firestore.",
+        items: store.items,
+        locations: store.locations,
+        boms: store.boms,
+      });
     }
   }
 
-  const store = getMasterDataStore();
   return NextResponse.json({
     ok: true,
-    source: isFirebaseConfigured() ? "firebase-seed" : "preview",
+    source: "preview",
     items: store.items,
     locations: store.locations,
     boms: store.boms,
@@ -84,6 +113,39 @@ export async function POST(req: Request) {
   const action = String(body.action || "").trim();
   const store = getMasterDataStore();
   const firebaseEnabled = isFirebaseConfigured();
+
+  // ---------------- SYNC / SEED ALL ----------------
+  if (action === "seedAll") {
+    if (!firebaseEnabled) {
+      return NextResponse.json(
+        { ok: false, message: "Firebase is not configured." },
+        { status: 400 }
+      );
+    }
+    try {
+      await seedMasterToFirestore({
+        items: store.items,
+        locations: store.locations,
+        boms: store.boms,
+      });
+      return NextResponse.json({
+        ok: true,
+        source: "firebase",
+        message: "Master lists saved to Firestore.",
+        items: store.items,
+        locations: store.locations,
+        boms: store.boms,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: err instanceof Error ? err.message : "Failed to save master lists to Firestore.",
+        },
+        { status: 500 }
+      );
+    }
+  }
 
   // ---------------- ITEMS ----------------
   if (action === "upsertItem") {
@@ -145,7 +207,17 @@ export async function POST(req: Request) {
     }
 
     if (firebaseEnabled) {
-      await saveItemToFirestore(savedItem).catch(() => {});
+      try {
+        await saveItemToFirestore(savedItem);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to save item to Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, items: store.items });
   }
@@ -158,7 +230,17 @@ export async function POST(req: Request) {
     }
     item.status = item.status === "Active" ? "Inactive" : "Active";
     if (firebaseEnabled) {
-      await updateItemStatusInFirestore(id, item.status).catch(() => {});
+      try {
+        await updateItemStatusInFirestore(id, item.status);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to update item in Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, items: store.items });
   }
@@ -217,7 +299,17 @@ export async function POST(req: Request) {
     }
 
     if (firebaseEnabled) {
-      await saveLocationToFirestore(savedLoc).catch(() => {});
+      try {
+        await saveLocationToFirestore(savedLoc);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to save location to Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, locations: store.locations });
   }
@@ -230,7 +322,17 @@ export async function POST(req: Request) {
     }
     loc.status = loc.status === "Active" ? "Inactive" : "Active";
     if (firebaseEnabled) {
-      await updateLocationStatusInFirestore(id, loc.status).catch(() => {});
+      try {
+        await updateLocationStatusInFirestore(id, loc.status);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to update location in Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, locations: store.locations });
   }
@@ -294,7 +396,17 @@ export async function POST(req: Request) {
     store.boms.unshift(newBom);
 
     if (firebaseEnabled) {
-      await saveBomToFirestore(newBom).catch(() => {});
+      try {
+        await saveBomToFirestore(newBom);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to save BOM to Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, boms: store.boms });
   }
@@ -307,7 +419,17 @@ export async function POST(req: Request) {
     }
     bom.status = bom.status === "Active" ? "Inactive" : "Active";
     if (firebaseEnabled) {
-      await updateBomStatusInFirestore(id, bom.status).catch(() => {});
+      try {
+        await updateBomStatusInFirestore(id, bom.status);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to update BOM in Firestore.",
+          },
+          { status: 500 }
+        );
+      }
     }
     return NextResponse.json({ ok: true, boms: store.boms });
   }

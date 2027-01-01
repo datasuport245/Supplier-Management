@@ -156,3 +156,26 @@ export async function updateBomStatusInFirestore(
   await updateDoc(doc(db, COLLECTIONS.boms, id), { status });
   return true;
 }
+
+export async function seedMasterToFirestore(data: {
+  items: MasterItem[];
+  locations: MasterLocation[];
+  boms: BomRecord[];
+}): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+
+  await Promise.all([
+    ...data.items.map((item) =>
+      setDoc(doc(db, COLLECTIONS.items, item.id), item, { merge: true })
+    ),
+    ...data.locations.map((loc) =>
+      setDoc(doc(db, COLLECTIONS.locations, loc.id), loc, { merge: true })
+    ),
+    ...data.boms.map((bom) =>
+      setDoc(doc(db, COLLECTIONS.boms, bom.id), bom, { merge: true })
+    ),
+  ]);
+
+  return true;
+}
