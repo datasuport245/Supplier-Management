@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { SupplierRow } from "@/lib/suppliers";
+import { normalizeApprovalStatus, type SupplierRow } from "@/lib/suppliers";
 import type {
   BomComponent,
   BomRecord,
@@ -84,7 +84,9 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
         fetchSuppliersFromFirestore(),
       ]);
       const allSup: SupplierRow[] = Array.isArray(fsSup) ? fsSup : [];
-      setSuppliers(allSup.filter((s) => s.approvalStatus === "Accepted"));
+      setSuppliers(
+        allSup.filter((s) => normalizeApprovalStatus(s.approvalStatus) === "Accepted")
+      );
       setItems(fsMaster?.items || []);
       setLocations(fsMaster?.locations || []);
       setBoms(fsMaster?.boms || []);

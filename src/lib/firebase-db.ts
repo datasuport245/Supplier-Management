@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
   setDoc,
@@ -7,6 +8,7 @@ import {
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import {
+  normalizeApprovalStatus,
   normalizeSheetRow,
   type ApprovalStatus,
   type SupplierRow,
@@ -87,6 +89,13 @@ export async function saveSupplierApprovalToFirestore(params: {
   return true;
 }
 
+export async function deleteSupplierFromFirestore(srNo: string): Promise<boolean> {
+  const db = getFirebaseDb();
+  if (!db) return false;
+  await deleteDoc(doc(db, COLLECTIONS.suppliers, docIdFromSrNo(srNo)));
+  return true;
+}
+
 // ---------------- MASTER LISTS (Items, Locations, BOM) ----------------
 
 export async function fetchMasterFromFirestore(): Promise<{
@@ -156,30 +165,55 @@ export async function syncSuppliersFromSheet(scriptUrl?: string): Promise<{
     if (data?.srNo) existingMap.set(data.srNo, data);
   });
 
-  await Promise.all(
-    normalizedRows.map((row) => {
+  const liveSrNos = new Set(normalizedRows.map((r) => r.srNo));
+  const staleDocs = existingSnap.docs.filter((d) => {
+    const data = d.data() as SupplierRow;
+    return !data?.srNo || !liveSrNos.has(data.srNo);
+  });
+
+  await Promise.all([
+    ...staleDocs.map((d) => deleteDoc(d.ref)),
+    ...normalizedRows.map((row) => {
       const existing = existingMap.get(row.srNo);
-      const keepDecision = existing && existing.approvalStatus !== "Pending";
+      const isSameSubmission =
+        Boolean(existing) &&
+        String(existing?.supplierName || "").trim().toLowerCase() ===
+          String(row.supplierName || "").trim().toLowerCase() &&
+        (!existing?.submittedAt ||
+          !row.submittedAt ||
+          String(existing.submittedAt).trim() === String(row.submittedAt).trim());
+
+      const existingStatus = normalizeApprovalStatus(existing?.approvalStatus);
+      const keepDecision = isSameSubmission && existingStatus !== "Pending";
+
       const merged: SupplierRow = keepDecision
         ? {
             ...row,
-            approvalStatus: existing.approvalStatus,
-            approvalRemark: existing.approvalRemark ?? row.approvalRemark,
-            approvedAt: existing.approvedAt || row.approvedAt,
+            approvalStatus: existingStatus,
+            approvalRemark: existing?.approvalRemark ?? row.approvalRemark,
+            approvedAt: existing?.approvedAt || row.approvedAt,
           }
-        : row;
+        : {
+            ...row,
+            approvalStatus: isSameSubmission
+              ? normalizeApprovalStatus(row.approvalStatus)
+              : "Pending",
+            approvalRemark: isSameSubmission ? row.approvalRemark || "" : "",
+            approvedAt: isSameSubmission ? row.approvedAt || "" : "",
+          };
       return setDoc(
         doc(db, COLLECTIONS.suppliers, docIdFromSrNo(merged.srNo)),
         { ...merged, updatedAt: new Date().toISOString() },
         { merge: true }
       );
-    })
-  );
+    }),
+  ]);
 
+  const removedNote = staleDocs.length > 0 ? ` Removed ${staleDocs.length} deleted row(s).` : "";
   return {
     ok: true,
     count: normalizedRows.length,
-    message: `Synced ${normalizedRows.length} row(s) from Google Sheet to Firestore.`,
+    message: `Synced ${normalizedRows.length} row(s) from Google Sheet to Firestore.${removedNote}`,
   };
 }
 

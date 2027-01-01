@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
 
 const INDUSTRY_OPTIONS = [
@@ -123,7 +123,6 @@ interface SupplierFormState {
   hazardousCertificate: string;
   objectionToVisit: string;
   otherInformation: string;
-  customerEmail: string;
 }
 
 const INITIAL_STATE: SupplierFormState = {
@@ -164,7 +163,6 @@ const INITIAL_STATE: SupplierFormState = {
   hazardousCertificate: "",
   objectionToVisit: "",
   otherInformation: "",
-  customerEmail: "",
 };
 
 type FileKey = "inspection" | "material" | "profile";
@@ -209,6 +207,7 @@ export default function SupplierRegistrationDisplay() {
   });
   const [activeStep, setActiveStep] = useState("sec-registration");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const estDateInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -232,6 +231,23 @@ export default function SupplierRegistrationDisplay() {
 
   const setField = (key: keyof SupplierFormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const formatEstablishmentDate = (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 8);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
+    return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
+  };
+
+  const toDisplayDate = (val: string) => {
+    const m = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : val;
+  };
+
+  const toNativeDate = (val: string) => {
+    const m = val.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : val;
   };
 
   const handleFile = (key: FileKey, e: ChangeEvent<HTMLInputElement>) => {
@@ -530,7 +546,7 @@ export default function SupplierRegistrationDisplay() {
                   id="designation"
                   type="text"
                   list="designation-list"
-                  placeholder="Select or type designation"
+                  placeholder="Select or type designation (e.g., Manager)"
                   value={form.designation}
                   onChange={(e) => setField("designation", e.target.value)}
                   className="srf-input"
@@ -632,15 +648,44 @@ export default function SupplierRegistrationDisplay() {
                 <label htmlFor="yearOfEstablishment">
                   Date of Establishment <span className="req">*</span>
                 </label>
-                <input
-                  id="yearOfEstablishment"
-                  type="text"
-                  placeholder="DD-MM-YYYY"
-                  maxLength={10}
-                  value={form.yearOfEstablishment}
-                  onChange={(e) => setField("yearOfEstablishment", e.target.value)}
-                  className="srf-input"
-                />
+                <div className="srf-date-wrap">
+                  <input
+                    id="yearOfEstablishment"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="DD-MM-YYYY"
+                    maxLength={10}
+                    value={toDisplayDate(form.yearOfEstablishment)}
+                    onChange={(e) =>
+                      setField("yearOfEstablishment", formatEstablishmentDate(e.target.value))
+                    }
+                    className="srf-input srf-input-date"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Open establishment date picker"
+                    onClick={() => estDateInputRef.current?.showPicker?.()}
+                    className="srf-date-btn"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                      <line x1="16" y1="2" x2="16" y2="6" />
+                      <line x1="8" y1="2" x2="8" y2="6" />
+                      <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                  </button>
+                  <input
+                    ref={estDateInputRef}
+                    type="date"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    value={toNativeDate(form.yearOfEstablishment)}
+                    onChange={(e) =>
+                      setField("yearOfEstablishment", toDisplayDate(e.target.value))
+                    }
+                    className="srf-date-native"
+                  />
+                </div>
               </div>
 
               <div className="srf-field">
@@ -818,9 +863,10 @@ export default function SupplierRegistrationDisplay() {
           <div className="srf-card-body">
             <div className="srf-grid-2">
               <div className="srf-field srf-span-2">
-                <label htmlFor="paymentTerms">
-                  Payment Terms <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="paymentTerms">Payment Terms</label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <textarea
                   id="paymentTerms"
                   rows={2}
@@ -832,9 +878,12 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="inspectionFacilitiesDetails">
-                  Inspection Facilities (Details) <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="inspectionFacilitiesDetails">
+                    Inspection Facilities (Details)
+                  </label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <textarea
                   id="inspectionFacilitiesDetails"
                   rows={2}
@@ -846,9 +895,12 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="inspectionFile">
-                  Inspection Facilities (Attachment) <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="inspectionFile">
+                    Inspection Facilities (Attachment)
+                  </label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <FileDropInput
                   id="inspectionFile"
                   fileLabel={files.inspection}
@@ -857,9 +909,12 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="materialTestingDetails">
-                  Material Testing Facilities (Details) <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="materialTestingDetails">
+                    Material Testing Facilities (Details)
+                  </label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <textarea
                   id="materialTestingDetails"
                   rows={2}
@@ -871,9 +926,12 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="materialFile">
-                  Material Testing Facilities (Attachment) <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="materialFile">
+                    Material Testing Facilities (Attachment)
+                  </label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <FileDropInput
                   id="materialFile"
                   fileLabel={files.material}
@@ -910,9 +968,10 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="minimumBatchSize">
-                  Minimum Batch Size <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="minimumBatchSize">Minimum Batch Size</label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <input
                   id="minimumBatchSize"
                   type="text"
@@ -985,9 +1044,10 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="otherInformation">
-                  Any Other Information? <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="otherInformation">Any Other Information?</label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <select
                   id="otherInformation"
                   value={form.otherInformation}
@@ -1004,27 +1064,14 @@ export default function SupplierRegistrationDisplay() {
               </div>
 
               <div className="srf-field">
-                <label htmlFor="profileFile">
-                  Company Profile Attachment <span className="req">*</span>
-                </label>
+                <div className="srf-label-row">
+                  <label htmlFor="profileFile">Company Profile Attachment</label>
+                  <span className="srf-tag-optional">Optional</span>
+                </div>
                 <FileDropInput
                   id="profileFile"
                   fileLabel={files.profile}
                   onChange={(e) => handleFile("profile", e)}
-                />
-              </div>
-
-              <div className="srf-field">
-                <label htmlFor="customerEmail">
-                  Customer Email <span className="req">*</span>
-                </label>
-                <input
-                  id="customerEmail"
-                  type="email"
-                  placeholder="e.g., procurement@yatharthayantra.com"
-                  value={form.customerEmail}
-                  onChange={(e) => setField("customerEmail", e.target.value)}
-                  className="srf-input"
                 />
               </div>
             </div>
@@ -1100,13 +1147,30 @@ export default function SupplierRegistrationDisplay() {
                       ? form.natureOfIndustryOther
                       : form.natureOfIndustry,
                   ],
-                  ["Date of Establishment", form.yearOfEstablishment],
+                  ["Date of Establishment", toDisplayDate(form.yearOfEstablishment)],
                   ["Turn Over", form.turnOver],
+                  ["Sales Tax No. & Date", form.salesTaxNoDate],
                   ["GST No. & Date", form.gstNoDate],
-                  ["Inspection Attachment", files.inspection],
-                  ["Material Attachment", files.material],
-                  ["Profile Attachment", files.profile],
-                  ["Customer Email", form.customerEmail],
+                  ["ECC No.", form.eccNo],
+                  ["SSI Regn. No. & Date", form.ssiRegnNoDate],
+                  ["Major Customer 1", form.majorCustomer1],
+                  ["Major Customer 2", form.majorCustomer2],
+                  ["Major Customer 3", form.majorCustomer3],
+                  ["Major Customer 4", form.majorCustomer4],
+                  ["Payment Terms", form.paymentTerms],
+                  ["Inspection Facilities (Details)", form.inspectionFacilitiesDetails],
+                  ["Inspection Facilities (Attachment)", files.inspection],
+                  ["Material Testing Facilities (Details)", form.materialTestingDetails],
+                  ["Material Testing Facilities (Attachment)", files.material],
+                  ["Capacity", form.capacity],
+                  ["Process Capability", form.processCapability],
+                  ["Minimum Batch Size", form.minimumBatchSize],
+                  ["Customer Complaint", form.customerComplaint],
+                  ["Internal Rejection PPM", form.internalRejectionPpm],
+                  ["Hazardous & Toxic Material Certificate", form.hazardousCertificate],
+                  ["Any Objection to Customer Visit?", form.objectionToVisit],
+                  ["Any Other Information?", form.otherInformation],
+                  ["Company Profile Attachment", files.profile],
                 ].map(([label, val]) => (
                   <div key={label} className="srf-preview-item">
                     <span>{label}</span>
