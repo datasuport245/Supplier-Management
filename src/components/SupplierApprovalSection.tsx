@@ -4,9 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   GOOGLE_DRIVE_FOLDER_URL,
   GOOGLE_SHEET_URL,
+  SAMPLE_SUPPLIERS,
   type ApprovalStatus,
   type SupplierRow,
 } from "@/lib/suppliers";
+import {
+  fetchSuppliersFromFirestore,
+  saveSupplierApprovalToFirestore,
+  syncSuppliersFromSheet,
+} from "@/lib/firebase-db";
 
 interface SupplierApprovalSectionProps {
   onPendingCountChange?: (count: number) => void;
@@ -20,6 +26,7 @@ export default function SupplierApprovalSection({
   const [rows, setRows] = useState<SupplierRow[]>([]);
   const [source, setSource] = useState<"preview" | "sheet" | "error">("preview");
   const [loading, setLoading] = useState(true);
+  const [syncingSheet, setSyncingSheet] = useState(false);
   const [filter, setFilter] = useState<FilterTab>("Pending");
   const [search, setSearch] = useState("");
   const [busySrNo, setBusySrNo] = useState<string | null>(null);
@@ -33,15 +40,40 @@ export default function SupplierApprovalSection({
   async function fetchSuppliers() {
     setLoading(true);
     try {
-      const res = await fetch("/api/suppliers", { cache: "no-store" });
-      const json = await res.json();
-      const data: SupplierRow[] = Array.isArray(json?.data) ? json.data : [];
-      setRows(data);
-      setSource(json?.source === "sheet" ? "sheet" : json?.ok ? "preview" : "error");
+      const data = await fetchSuppliersFromFirestore();
+      if (Array.isArray(data) && data.length > 0) {
+        setRows(data);
+        setSource("sheet");
+      } else {
+        setRows(SAMPLE_SUPPLIERS);
+        setSource("preview");
+      }
     } catch {
+      setRows(SAMPLE_SUPPLIERS);
       setSource("error");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSyncFromSheet() {
+    setSyncingSheet(true);
+    setFeedback(null);
+    try {
+      const result = await syncSuppliersFromSheet();
+      if (!result.ok) {
+        setFeedback({ type: "error", text: result.message });
+        return;
+      }
+      await fetchSuppliers();
+      setFeedback({ type: "success", text: result.message });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to sync from Google Sheet.",
+      });
+    } finally {
+      setSyncingSheet(false);
     }
   }
 
@@ -89,19 +121,13 @@ export default function SupplierApprovalSection({
     const finalRemark = (noteText ?? "").trim();
 
     try {
-      const res = await fetch("/api/suppliers/approval", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          srNo: row.srNo,
-          status,
-          remark: finalRemark,
-        }),
+      const approvedAt = status === "Pending" ? "" : new Date().toISOString();
+      const saved = await saveSupplierApprovalToFirestore({
+        srNo: row.srNo,
+        approvalStatus: status,
+        approvalRemark: finalRemark,
+        approvedAt,
       });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) {
-        throw new Error(json?.message || "Failed to update approval status.");
-      }
 
       setRows((prev) =>
         prev.map((item) =>
@@ -110,7 +136,7 @@ export default function SupplierApprovalSection({
                 ...item,
                 approvalStatus: status,
                 approvalRemark: finalRemark,
-                approvedAt: json.approvedAt || "",
+                approvedAt,
               }
             : item
         )
@@ -124,7 +150,7 @@ export default function SupplierApprovalSection({
       setFeedback({
         type: "success",
         text: `${row.supplierName || row.srNo} marked as ${status}${
-          json.source === "preview" ? " (preview mode)" : ""
+          saved ? "" : " (local preview)"
         }.`,
       });
     } catch (err) {
@@ -177,6 +203,15 @@ export default function SupplierApprovalSection({
         </div>
 
         <div className="appr-head-actions">
+          <button
+            type="button"
+            onClick={handleSyncFromSheet}
+            disabled={syncingSheet || loading}
+            className="appr-sheet-link"
+            style={{ cursor: syncingSheet || loading ? "not-allowed" : "pointer" }}
+          >
+            {syncingSheet ? "Syncing Sheet..." : "Sync from Sheet"}
+          </button>
           <a
             href={GOOGLE_SHEET_URL}
             target="_blank"
