@@ -44,10 +44,20 @@ export default function SupplierApprovalSection({
       if (Array.isArray(data) && data.length > 0) {
         setRows(data);
         setSource("sheet");
-      } else {
-        setRows(SAMPLE_SUPPLIERS);
-        setSource("preview");
+        return;
       }
+      // Firestore empty: automatically pull live rows from Google Sheet and cache them
+      const syncResult = await syncSuppliersFromSheet();
+      if (syncResult.ok && syncResult.count > 0) {
+        const synced = await fetchSuppliersFromFirestore();
+        if (Array.isArray(synced) && synced.length > 0) {
+          setRows(synced);
+          setSource("sheet");
+          return;
+        }
+      }
+      setRows(SAMPLE_SUPPLIERS);
+      setSource("preview");
     } catch {
       setRows(SAMPLE_SUPPLIERS);
       setSource("error");

@@ -7,7 +7,7 @@ import SupplierRegistrationDisplay from "@/components/SupplierRegistrationDispla
 import SuppliersTableSection from "@/components/SuppliersTableSection";
 import SupplierApprovalSection from "@/components/SupplierApprovalSection";
 import MasterListsSection from "@/components/MasterListsSection";
-import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
+import { fetchSuppliersFromFirestore, syncSuppliersFromSheet } from "@/lib/firebase-db";
 
 export type WorkspaceView = "registration" | "approval" | "master";
 
@@ -22,15 +22,24 @@ export default function PortalWorkspace({ initialView = "registration" }: Portal
 
   useEffect(() => {
     let cancelled = false;
-    fetchSuppliersFromFirestore()
-      .then((rows) => {
+    (async () => {
+      try {
+        let rows = await fetchSuppliersFromFirestore();
+        if (!rows || rows.length === 0) {
+          const syncRes = await syncSuppliersFromSheet();
+          if (syncRes.ok) {
+            rows = await fetchSuppliersFromFirestore();
+          }
+        }
         if (cancelled || !Array.isArray(rows)) return;
         const pending = rows.filter(
           (r) => !r?.approvalStatus || r.approvalStatus === "Pending"
         ).length;
         setPendingCount(pending);
-      })
-      .catch(() => {});
+      } catch {
+        // Ignore badge load error
+      }
+    })();
     return () => {
       cancelled = true;
     };
