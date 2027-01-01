@@ -5,10 +5,12 @@ import {
   GOOGLE_DRIVE_FOLDER_URL,
   GOOGLE_SHEET_URL,
   SAMPLE_SUPPLIERS,
+  normalizeApprovalStatus,
   type ApprovalStatus,
   type SupplierRow,
 } from "@/lib/suppliers";
 import {
+  deleteSupplierFromFirestore,
   fetchSuppliersFromFirestore,
   saveSupplierApprovalToFirestore,
   syncSuppliersFromSheet,
@@ -24,9 +26,9 @@ export default function SupplierApprovalSection({
   onPendingCountChange,
 }: SupplierApprovalSectionProps) {
   const [rows, setRows] = useState<SupplierRow[]>([]);
-  const [source, setSource] = useState<"preview" | "sheet" | "error">("preview");
   const [loading, setLoading] = useState(true);
   const [syncingSheet, setSyncingSheet] = useState(false);
+  const [lastAutoSync, setLastAutoSync] = useState<string>("");
   const [filter, setFilter] = useState<FilterTab>("Pending");
   const [search, setSearch] = useState("");
   const [busySrNo, setBusySrNo] = useState<string | null>(null);
@@ -42,17 +44,36 @@ export default function SupplierApprovalSection({
     try {
       const data = await fetchSuppliersFromFirestore();
       if (Array.isArray(data) && data.length > 0) {
-        setRows(data);
-        setSource("sheet");
+        setRows(
+          data.map((r) => ({
+            ...r,
+            approvalStatus: normalizeApprovalStatus(r.approvalStatus),
+          }))
+        );
       } else {
         setRows(SAMPLE_SUPPLIERS);
-        setSource("preview");
       }
     } catch {
       setRows(SAMPLE_SUPPLIERS);
-      setSource("error");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function runSilentSheetSync() {
+    try {
+      const result = await syncSuppliersFromSheet();
+      if (result.ok) {
+        await fetchSuppliers();
+        setLastAutoSync(
+          new Date().toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        );
+      }
+    } catch {
+      // Silent background sync; manual Sync button surfaces errors
     }
   }
 
@@ -66,6 +87,12 @@ export default function SupplierApprovalSection({
         return;
       }
       await fetchSuppliers();
+      setLastAutoSync(
+        new Date().toLocaleTimeString("en-IN", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      );
       setFeedback({ type: "success", text: result.message });
     } catch (err) {
       setFeedback({
@@ -79,6 +106,10 @@ export default function SupplierApprovalSection({
 
   useEffect(() => {
     fetchSuppliers();
+    const intervalId = window.setInterval(() => {
+      runSilentSheetSync();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
   }, []);
 
   const counts = useMemo(() => {
@@ -171,6 +202,37 @@ export default function SupplierApprovalSection({
     setRemark(row.approvalRemark || "");
   }
 
+  async function handleDeleteSupplier(row: SupplierRow) {
+    const confirmed = window.confirm(
+      `Permanently delete ${row.supplierName || row.srNo} (${row.srNo}) from Firestore?`
+    );
+    if (!confirmed) return;
+    setBusySrNo(row.srNo);
+    setFeedback(null);
+    try {
+      await deleteSupplierFromFirestore(row.srNo);
+      setRows((prev) => prev.filter((item) => item.srNo !== row.srNo));
+      if (selected?.srNo === row.srNo) {
+        setSelected(null);
+        setRemark("");
+      }
+      setFeedback({
+        type: "success",
+        text: `${row.supplierName || row.srNo} permanently deleted from Firestore.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not delete supplier record. Please try again.",
+      });
+    } finally {
+      setBusySrNo(null);
+    }
+  }
+
   function statusBadgeClass(status: ApprovalStatus) {
     if (status === "Accepted") return "appr-status-badge is-accepted";
     if (status === "Rejected") return "appr-status-badge is-rejected";
@@ -243,24 +305,30 @@ export default function SupplierApprovalSection({
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="appr-kpi-grid">
-        <div className="appr-kpi-card is-pending">
-          <span className="appr-kpi-label">Pending Approval</span>
-          <strong className="appr-kpi-value">{counts.pending}</strong>
-        </div>
-        <div className="appr-kpi-card is-accepted">
-          <span className="appr-kpi-label">Accepted</span>
-          <strong className="appr-kpi-value">{counts.accepted}</strong>
-        </div>
-        <div className="appr-kpi-card is-rejected">
-          <span className="appr-kpi-label">Rejected</span>
-          <strong className="appr-kpi-value">{counts.rejected}</strong>
-        </div>
-        <div className="appr-kpi-card">
-          <span className="appr-kpi-label">Total Forms</span>
-          <strong className="appr-kpi-value">{counts.total}</strong>
-        </div>
+      {/* Interactive KPI Filter Strip */}
+      <div className="appr-kpi-grid" role="tablist" aria-label="Approval status filter">
+        {(
+          [
+            { id: "Pending", label: "Pending Approval", count: counts.pending, cls: "is-pending" },
+            { id: "Accepted", label: "Accepted", count: counts.accepted, cls: "is-accepted" },
+            { id: "Rejected", label: "Rejected", count: counts.rejected, cls: "is-rejected" },
+            { id: "All", label: "Total Forms", count: counts.total, cls: "is-all" },
+          ] as { id: FilterTab; label: string; count: number; cls: string }[]
+        ).map((card) => (
+          <button
+            key={card.id}
+            type="button"
+            role="tab"
+            aria-selected={filter === card.id}
+            onClick={() => setFilter(card.id)}
+            className={`appr-kpi-card is-interactive ${card.cls}${
+              filter === card.id ? " is-active" : ""
+            }`}
+          >
+            <span className="appr-kpi-label">{card.label}</span>
+            <strong className="appr-kpi-value">{card.count}</strong>
+          </button>
+        ))}
       </div>
 
       {feedback && (
@@ -284,39 +352,13 @@ export default function SupplierApprovalSection({
       {/* Main Card */}
       <div className="srf-card">
         <div className="appr-toolbar">
-          <div className="appr-filter-tabs" role="tablist" aria-label="Approval status filter">
-            {(
-              [
-                { id: "Pending", label: "Pending", count: counts.pending },
-                { id: "Accepted", label: "Accepted", count: counts.accepted },
-                { id: "Rejected", label: "Rejected", count: counts.rejected },
-                { id: "All", label: "All", count: counts.total },
-              ] as { id: FilterTab; label: string; count: number }[]
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`appr-filter-btn${filter === tab.id ? " is-active" : ""}`}
-              >
-                <span>{tab.label}</span>
-                <span className="appr-filter-count">{tab.count}</span>
-              </button>
-            ))}
+          <div className="appr-toolbar-title">
+            <span>
+              {filter === "All" ? "All Registrations" : `${filter} Registrations`}
+            </span>
           </div>
 
           <div className="appr-toolbar-right">
-            {source === "sheet" ? (
-              <span className="module-badge badge-live">
-                <span className="live-dot-green" />
-                Sheet Live
-              </span>
-            ) : (
-              <span className="module-badge badge-progress">
-                <span className="live-dot-amber" />
-                Preview Mode
-              </span>
-            )}
             <input
               type="search"
               placeholder="Search supplier, Sr. No., GST..."
@@ -444,9 +486,8 @@ export default function SupplierApprovalSection({
             registration{rows.length === 1 ? "" : "s"}
           </span>
           <span>
-            {source === "sheet"
-              ? "Synced with Google Sheets"
-              : "Set GOOGLE_APPS_SCRIPT_URL in .env.local to sync live approvals"}
+            Auto-sync every 5 min
+            {lastAutoSync ? ` • Last synced ${lastAutoSync}` : ""}
           </span>
         </div>
       </div>
@@ -728,16 +769,26 @@ export default function SupplierApprovalSection({
             </div>
 
             <div className="appr-modal-foot">
-              {selected.approvalStatus !== "Pending" && (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {selected.approvalStatus !== "Pending" && (
+                  <button
+                    type="button"
+                    disabled={busySrNo === selected.srNo}
+                    onClick={() => updateApproval(selected, "Pending", remark)}
+                    className="appr-btn appr-btn-view"
+                  >
+                    Move to Pending
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busySrNo === selected.srNo}
-                  onClick={() => updateApproval(selected, "Pending", remark)}
-                  className="appr-btn appr-btn-view"
+                  onClick={() => handleDeleteSupplier(selected)}
+                  className="appr-btn appr-btn-reject"
                 >
-                  Move to Pending
+                  Delete Permanently
                 </button>
-              )}
+              </div>
               <div className="appr-modal-decision-btns">
                 <button
                   type="button"

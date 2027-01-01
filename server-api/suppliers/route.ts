@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   SAMPLE_SUPPLIERS,
   applyPreviewOverrides,
+  normalizeApprovalStatus,
   normalizeSheetRow,
   type SupplierRow,
 } from "@/lib/suppliers";
@@ -48,9 +49,23 @@ export async function GET() {
       const mergedRows = normalizedRows.map((row) => {
         const fsRow = approvalBySrNo.get(row.srNo);
         if (!fsRow) return row;
+        const isSameSubmission =
+          String(fsRow.supplierName || "").trim().toLowerCase() ===
+            String(row.supplierName || "").trim().toLowerCase() &&
+          (!fsRow.submittedAt ||
+            !row.submittedAt ||
+            String(fsRow.submittedAt).trim() === String(row.submittedAt).trim());
+        if (!isSameSubmission) {
+          return {
+            ...row,
+            approvalStatus: "Pending" as const,
+            approvalRemark: "",
+            approvedAt: "",
+          };
+        }
         return {
           ...row,
-          approvalStatus: fsRow.approvalStatus || row.approvalStatus,
+          approvalStatus: normalizeApprovalStatus(fsRow.approvalStatus || row.approvalStatus),
           approvalRemark: fsRow.approvalRemark ?? row.approvalRemark,
           approvedAt: fsRow.approvedAt || row.approvedAt,
         };

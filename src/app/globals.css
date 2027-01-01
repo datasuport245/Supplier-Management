@@ -2058,6 +2058,16 @@ body {
   color: #0369a1;
 }
 
+.srf-tag-optional {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
 .srf-input {
   width: 100%;
   height: 42px;
@@ -2100,6 +2110,45 @@ body {
   min-height: 70px;
   padding: 11px 14px;
   resize: vertical;
+}
+
+.srf-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.srf-input-date {
+  padding-right: 40px;
+}
+
+.srf-date-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.srf-date-btn:hover {
+  color: #0284c7;
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.srf-date-native {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Modern File Dropzone */
@@ -2766,6 +2815,51 @@ body {
   flex-direction: column;
   gap: 4px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+  text-align: left;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.appr-kpi-card.is-interactive {
+  cursor: pointer;
+}
+
+.appr-kpi-card.is-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.appr-kpi-card.is-interactive.is-active {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+}
+
+.appr-kpi-card.is-pending.is-active {
+  background: #fffbeb;
+  border-color: rgba(245, 158, 11, 0.45);
+  border-left-color: #f59e0b;
+}
+
+.appr-kpi-card.is-accepted.is-active {
+  background: #ecfdf5;
+  border-color: rgba(16, 185, 129, 0.45);
+  border-left-color: #10b981;
+}
+
+.appr-kpi-card.is-rejected.is-active {
+  background: #fef2f2;
+  border-color: rgba(239, 68, 68, 0.45);
+  border-left-color: #ef4444;
+}
+
+.appr-kpi-card.is-all.is-active {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.3);
+  border-left-color: #0f172a;
+}
+
+.appr-toolbar-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .appr-kpi-card.is-pending {
