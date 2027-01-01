@@ -11,8 +11,11 @@ export function getAppPassword() {
   return process.env.APP_LOGIN_PASSWORD || "YY123";
 }
 
-export function createSessionToken(): string {
-  const payload = `authenticated:${Date.now()}`;
+export function createSessionToken(email?: string): string {
+  const safeEmail = email ? Buffer.from(email).toString("base64url") : "";
+  const payload = safeEmail
+    ? `authenticated:${Date.now()}:${safeEmail}`
+    : `authenticated:${Date.now()}`;
   const sig = crypto
     .createHmac("sha256", getSecret())
     .update(payload)
@@ -50,4 +53,20 @@ export async function isAuthenticated(): Promise<boolean> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   return verifySessionToken(token);
+}
+
+export async function getSessionEmail(): Promise<string | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!verifySessionToken(token) || !token) return null;
+  const payload = token.split(".")[0] || "";
+  const segments = payload.split(":");
+  if (segments.length >= 3 && segments[2]) {
+    try {
+      return Buffer.from(segments[2], "base64url").toString("utf8");
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }

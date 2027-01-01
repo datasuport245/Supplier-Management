@@ -3,10 +3,23 @@ import { isAuthenticated } from "@/lib/auth";
 import {
   getMasterDataStore,
   type BomComponent,
+  type BomRecord,
   type ItemType,
   type LocationType,
+  type MasterItem,
+  type MasterLocation,
   type RecordStatus,
 } from "@/lib/master-data";
+import { isFirebaseConfigured } from "@/lib/firebase";
+import {
+  fetchMasterFromFirestore,
+  saveBomToFirestore,
+  saveItemToFirestore,
+  saveLocationToFirestore,
+  updateBomStatusInFirestore,
+  updateItemStatusInFirestore,
+  updateLocationStatusInFirestore,
+} from "@/lib/firebase-db";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +41,27 @@ export async function GET() {
     return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
+  if (isFirebaseConfigured()) {
+    try {
+      const fsData = await fetchMasterFromFirestore();
+      if (fsData && (fsData.items.length || fsData.locations.length || fsData.boms.length)) {
+        return NextResponse.json({
+          ok: true,
+          source: "firebase",
+          items: fsData.items,
+          locations: fsData.locations,
+          boms: fsData.boms,
+        });
+      }
+    } catch {
+      // Fallback below if Firestore rules aren't configured yet
+    }
+  }
+
   const store = getMasterDataStore();
   return NextResponse.json({
     ok: true,
+    source: isFirebaseConfigured() ? "firebase-seed" : "preview",
     items: store.items,
     locations: store.locations,
     boms: store.boms,
@@ -52,6 +83,7 @@ export async function POST(req: Request) {
 
   const action = String(body.action || "").trim();
   const store = getMasterDataStore();
+  const firebaseEnabled = isFirebaseConfigured();
 
   // ---------------- ITEMS ----------------
   if (action === "upsertItem") {
@@ -74,12 +106,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: "Invalid item type." }, { status: 400 });
     }
 
+    let savedItem: MasterItem;
     if (id) {
       const idx = store.items.findIndex((i) => i.id === id);
       if (idx === -1) {
         return NextResponse.json({ ok: false, message: "Item not found." }, { status: 404 });
       }
-      store.items[idx] = {
+      savedItem = {
         ...store.items[idx],
         code,
         name,
@@ -89,27 +122,31 @@ export async function POST(req: Request) {
         defaultSupplier,
         status,
       };
-      return NextResponse.json({ ok: true, items: store.items });
+      store.items[idx] = savedItem;
+    } else {
+      if (store.items.some((i) => i.code.toLowerCase() === code.toLowerCase())) {
+        return NextResponse.json(
+          { ok: false, message: `Item code "${code}" already exists.` },
+          { status: 409 }
+        );
+      }
+      savedItem = {
+        id: `item-${Date.now()}`,
+        code,
+        name,
+        type,
+        unit,
+        reorderLevel,
+        defaultSupplier,
+        status: "Active",
+        createdAt: todayStr(),
+      };
+      store.items.unshift(savedItem);
     }
 
-    if (store.items.some((i) => i.code.toLowerCase() === code.toLowerCase())) {
-      return NextResponse.json(
-        { ok: false, message: `Item code "${code}" already exists.` },
-        { status: 409 }
-      );
+    if (firebaseEnabled) {
+      await saveItemToFirestore(savedItem).catch(() => {});
     }
-
-    store.items.unshift({
-      id: `item-${Date.now()}`,
-      code,
-      name,
-      type,
-      unit,
-      reorderLevel,
-      defaultSupplier,
-      status: "Active",
-      createdAt: todayStr(),
-    });
     return NextResponse.json({ ok: true, items: store.items });
   }
 
@@ -120,6 +157,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: "Item not found." }, { status: 404 });
     }
     item.status = item.status === "Active" ? "Inactive" : "Active";
+    if (firebaseEnabled) {
+      await updateItemStatusInFirestore(id, item.status).catch(() => {});
+    }
     return NextResponse.json({ ok: true, items: store.items });
   }
 
@@ -142,12 +182,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: "Invalid location type." }, { status: 400 });
     }
 
+    let savedLoc: MasterLocation;
     if (id) {
       const idx = store.locations.findIndex((l) => l.id === id);
       if (idx === -1) {
         return NextResponse.json({ ok: false, message: "Location not found." }, { status: 404 });
       }
-      store.locations[idx] = {
+      savedLoc = {
         ...store.locations[idx],
         code,
         name,
@@ -155,25 +196,29 @@ export async function POST(req: Request) {
         description,
         status,
       };
-      return NextResponse.json({ ok: true, locations: store.locations });
+      store.locations[idx] = savedLoc;
+    } else {
+      if (store.locations.some((l) => l.code.toLowerCase() === code.toLowerCase())) {
+        return NextResponse.json(
+          { ok: false, message: `Location code "${code}" already exists.` },
+          { status: 409 }
+        );
+      }
+      savedLoc = {
+        id: `loc-${Date.now()}`,
+        code,
+        name,
+        type,
+        description,
+        status: "Active",
+        createdAt: todayStr(),
+      };
+      store.locations.push(savedLoc);
     }
 
-    if (store.locations.some((l) => l.code.toLowerCase() === code.toLowerCase())) {
-      return NextResponse.json(
-        { ok: false, message: `Location code "${code}" already exists.` },
-        { status: 409 }
-      );
+    if (firebaseEnabled) {
+      await saveLocationToFirestore(savedLoc).catch(() => {});
     }
-
-    store.locations.push({
-      id: `loc-${Date.now()}`,
-      code,
-      name,
-      type,
-      description,
-      status: "Active",
-      createdAt: todayStr(),
-    });
     return NextResponse.json({ ok: true, locations: store.locations });
   }
 
@@ -184,6 +229,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: "Location not found." }, { status: 404 });
     }
     loc.status = loc.status === "Active" ? "Inactive" : "Active";
+    if (firebaseEnabled) {
+      await updateLocationStatusInFirestore(id, loc.status).catch(() => {});
+    }
     return NextResponse.json({ ok: true, locations: store.locations });
   }
 
@@ -234,7 +282,7 @@ export async function POST(req: Request) {
       );
     }
 
-    store.boms.unshift({
+    const newBom: BomRecord = {
       id: `bom-${Date.now()}`,
       bomCode,
       finishedItemCode,
@@ -242,7 +290,12 @@ export async function POST(req: Request) {
       components,
       status: "Active",
       createdAt: todayStr(),
-    });
+    };
+    store.boms.unshift(newBom);
+
+    if (firebaseEnabled) {
+      await saveBomToFirestore(newBom).catch(() => {});
+    }
     return NextResponse.json({ ok: true, boms: store.boms });
   }
 
@@ -253,6 +306,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: "BOM not found." }, { status: 404 });
     }
     bom.status = bom.status === "Active" ? "Inactive" : "Active";
+    if (firebaseEnabled) {
+      await updateBomStatusInFirestore(id, bom.status).catch(() => {});
+    }
     return NextResponse.json({ ok: true, boms: store.boms });
   }
 
