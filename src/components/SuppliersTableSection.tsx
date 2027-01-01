@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { SupplierRow } from "@/lib/suppliers";
-import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
+import {
+  fetchSuppliersFromFirestore,
+  syncSuppliersFromSheet,
+} from "@/lib/firebase-db";
 
 export default function SuppliersTableSection() {
   const [rows, setRows] = useState<SupplierRow[]>([]);
@@ -11,12 +14,21 @@ export default function SuppliersTableSection() {
   const [search, setSearch] = useState("");
   const [lastUpdated, setLastUpdated] = useState("");
 
-  async function fetchSuppliers() {
+  async function fetchSuppliers(forceSync = false) {
     setLoading(true);
     try {
-      const data = await fetchSuppliersFromFirestore();
+      if (forceSync) {
+        await syncSuppliersFromSheet();
+      }
+      let data = await fetchSuppliersFromFirestore();
+      if ((!data || data.length === 0) && !forceSync) {
+        const syncRes = await syncSuppliersFromSheet();
+        if (syncRes.ok) {
+          data = await fetchSuppliersFromFirestore();
+        }
+      }
       setRows(Array.isArray(data) ? data : []);
-      setSource(data ? "sheet" : "preview");
+      setSource(data && data.length > 0 ? "sheet" : "preview");
       setLastUpdated(
         new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       );
@@ -75,7 +87,7 @@ export default function SuppliersTableSection() {
             />
             <button
               type="button"
-              onClick={fetchSuppliers}
+              onClick={() => fetchSuppliers(true)}
               disabled={loading}
               className="srf-refresh-btn"
             >

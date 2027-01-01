@@ -50,9 +50,23 @@ export default function SupplierApprovalSection({
             approvalStatus: normalizeApprovalStatus(r.approvalStatus),
           }))
         );
-      } else {
-        setRows(SAMPLE_SUPPLIERS);
+        return;
       }
+      // Firestore empty: automatically pull live rows from Google Sheet and cache them
+      const syncResult = await syncSuppliersFromSheet();
+      if (syncResult.ok && syncResult.count > 0) {
+        const synced = await fetchSuppliersFromFirestore();
+        if (Array.isArray(synced) && synced.length > 0) {
+          setRows(
+            synced.map((r) => ({
+              ...r,
+              approvalStatus: normalizeApprovalStatus(r.approvalStatus),
+            }))
+          );
+          return;
+        }
+      }
+      setRows(SAMPLE_SUPPLIERS);
     } catch {
       setRows(SAMPLE_SUPPLIERS);
     } finally {
@@ -164,11 +178,11 @@ export default function SupplierApprovalSection({
         prev.map((item) =>
           item.srNo === row.srNo
             ? {
-                ...item,
-                approvalStatus: status,
-                approvalRemark: finalRemark,
-                approvedAt,
-              }
+              ...item,
+              approvalStatus: status,
+              approvalRemark: finalRemark,
+              approvedAt,
+            }
             : item
         )
       );
@@ -180,9 +194,8 @@ export default function SupplierApprovalSection({
 
       setFeedback({
         type: "success",
-        text: `${row.supplierName || row.srNo} marked as ${status}${
-          saved ? "" : " (local preview)"
-        }.`,
+        text: `${row.supplierName || row.srNo} marked as ${status}${saved ? "" : " (local preview)"
+          }.`,
       });
     } catch (err) {
       setFeedback({
@@ -321,9 +334,8 @@ export default function SupplierApprovalSection({
             role="tab"
             aria-selected={filter === card.id}
             onClick={() => setFilter(card.id)}
-            className={`appr-kpi-card is-interactive ${card.cls}${
-              filter === card.id ? " is-active" : ""
-            }`}
+            className={`appr-kpi-card is-interactive ${card.cls}${filter === card.id ? " is-active" : ""
+              }`}
           >
             <span className="appr-kpi-label">{card.label}</span>
             <strong className="appr-kpi-value">{card.count}</strong>
@@ -333,9 +345,8 @@ export default function SupplierApprovalSection({
 
       {feedback && (
         <div
-          className={`appr-feedback ${
-            feedback.type === "error" ? "is-error" : "is-success"
-          }`}
+          className={`appr-feedback ${feedback.type === "error" ? "is-error" : "is-success"
+            }`}
           role="status"
         >
           <span>{feedback.text}</span>
