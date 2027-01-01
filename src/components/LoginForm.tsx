@@ -2,9 +2,14 @@
 
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 export default function LoginForm() {
   const router = useRouter();
+  const firebaseEnabled = isFirebaseConfigured();
+
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
@@ -30,6 +35,13 @@ export default function LoginForm() {
     setCapsLockOn(e.getModifierState("CapsLock"));
   }
 
+  function triggerShake(message: string) {
+    setStatus("idle");
+    setError(message);
+    setShake(false);
+    requestAnimationFrame(() => setShake(true));
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (status === "loading" || status === "success") return;
@@ -38,19 +50,52 @@ export default function LoginForm() {
     setStatus("loading");
 
     try {
+      let payload: Record<string, string>;
+
+      if (firebaseEnabled) {
+        const auth = getFirebaseAuth();
+        if (!auth) {
+          triggerShake("Firebase Auth is not initialized. Check your .env.local keys.");
+          return;
+        }
+        try {
+          const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+          const idToken = await cred.user.getIdToken();
+          payload = { idToken };
+        } catch (err: unknown) {
+          const code =
+            err && typeof err === "object" && "code" in err
+              ? String((err as { code?: unknown }).code || "")
+              : "";
+          if (
+            code === "auth/invalid-credential" ||
+            code === "auth/wrong-password" ||
+            code === "auth/user-not-found"
+          ) {
+            triggerShake("Invalid email or password.");
+          } else if (code === "auth/invalid-email") {
+            triggerShake("Please enter a valid email address.");
+          } else if (code === "auth/too-many-requests") {
+            triggerShake("Too many failed attempts. Please wait and try again.");
+          } else {
+            triggerShake("Firebase login failed. Please check credentials.");
+          }
+          return;
+        }
+      } else {
+        payload = { password };
+      }
+
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        setStatus("idle");
-        setError(data?.message || "Incorrect password. Please try again.");
-        setShake(false);
-        requestAnimationFrame(() => setShake(true));
+        triggerShake(data?.message || "Incorrect credentials. Please try again.");
         return;
       }
 
@@ -60,8 +105,7 @@ export default function LoginForm() {
         router.refresh();
       }, 650);
     } catch {
-      setStatus("idle");
-      setError("Network error. Please try again.");
+      triggerShake("Network error. Please try again.");
     }
   }
 
@@ -85,7 +129,7 @@ export default function LoginForm() {
             <>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41" />
               </svg>
               <span>Light</span>
             </>
@@ -152,7 +196,11 @@ export default function LoginForm() {
               </div>
               <div>
                 <div className="feature-title">Protected Access</div>
-                <div className="feature-sub">Restricted to authorized personnel only</div>
+                <div className="feature-sub">
+                  {firebaseEnabled
+                    ? "Secured by Firebase Authentication"
+                    : "Restricted to authorized personnel only"}
+                </div>
               </div>
             </div>
           </div>
@@ -172,9 +220,38 @@ export default function LoginForm() {
             </div>
 
             <h1 className="login-title">YFT SYSTEM</h1>
-            <p className="login-subtitle">Enter access password to continue</p>
+            <p className="login-subtitle">
+              {firebaseEnabled
+                ? "Sign in with your Firebase account"
+                : "Enter access password to continue"}
+            </p>
 
             <form onSubmit={handleSubmit} className="login-form" autoComplete="off">
+              {firebaseEnabled && (
+                <div className="input-group">
+                  <span className="input-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="2" y="4" width="20" height="16" rx="2" />
+                      <path d="m22 7-10 5L2 7" />
+                    </svg>
+                  </span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError("");
+                    }}
+                    className="login-input"
+                    placeholder="Enter email address"
+                    aria-label="Email"
+                    required
+                    autoFocus
+                    disabled={status !== "idle"}
+                  />
+                </div>
+              )}
+
               <div className="input-group">
                 <span className="input-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
@@ -196,7 +273,7 @@ export default function LoginForm() {
                   placeholder="Enter password"
                   aria-label="Password"
                   required
-                  autoFocus
+                  autoFocus={!firebaseEnabled}
                   disabled={status !== "idle"}
                 />
 
@@ -272,7 +349,7 @@ export default function LoginForm() {
             </form>
 
             <div className="card-footer">
-              <span>Authorized Access Only</span>
+              <span>{firebaseEnabled ? "Firebase Auth Enabled" : "Authorized Access Only"}</span>
             </div>
           </div>
         </section>

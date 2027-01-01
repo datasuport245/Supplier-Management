@@ -4,6 +4,8 @@ import {
   getPreviewApprovalsMap,
   type ApprovalStatus,
 } from "@/lib/suppliers";
+import { isFirebaseConfigured } from "@/lib/firebase";
+import { saveSupplierApprovalToFirestore } from "@/lib/firebase-db";
 
 export const dynamic = "force-dynamic";
 
@@ -37,65 +39,105 @@ export async function POST(req: Request) {
   }
 
   const approvedAt = status === "Pending" ? "" : new Date().toISOString();
+  const firebaseEnabled = isFirebaseConfigured();
   const scriptUrl = (process.env.GOOGLE_APPS_SCRIPT_URL || "").trim();
 
-  if (!scriptUrl) {
-    getPreviewApprovalsMap().set(srNo, {
-      approvalStatus: status,
-      approvalRemark: remark,
-      approvedAt,
-    });
-    return NextResponse.json({
-      ok: true,
-      source: "preview",
-      srNo,
-      approvalStatus: status,
-      approvalRemark: remark,
-      approvedAt,
-    });
-  }
-
-  try {
-    const res = await fetch(scriptUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "updateApproval",
+  // 1. Save to Firebase Firestore when configured
+  let savedToFirebase = false;
+  if (firebaseEnabled) {
+    try {
+      savedToFirebase = await saveSupplierApprovalToFirestore({
         srNo,
         approvalStatus: status,
         approvalRemark: remark,
         approvedAt,
-      }),
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      throw new Error(`Google Sheet responded with HTTP ${res.status}`);
-    }
-
-    const json = await res.json().catch(() => ({}));
-    if (json?.status === "error") {
+      });
+    } catch (err) {
       return NextResponse.json(
-        { ok: false, message: json.message || "Failed to update approval in Google Sheet." },
-        { status: 400 }
+        {
+          ok: false,
+          message:
+            err instanceof Error
+              ? `Firestore error: ${err.message}`
+              : "Failed to save approval to Firebase.",
+        },
+        { status: 502 }
       );
     }
+  }
 
+  // 2. Also sync to Google Sheet if GOOGLE_APPS_SCRIPT_URL is configured
+  if (scriptUrl) {
+    try {
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updateApproval",
+          srNo,
+          approvalStatus: status,
+          approvalRemark: remark,
+          approvedAt,
+        }),
+        cache: "no-store",
+      });
+
+      if (!res.ok && !savedToFirebase) {
+        throw new Error(`Google Sheet responded with HTTP ${res.status}`);
+      }
+      const json = await res.json().catch(() => ({}));
+      if (json?.status === "error" && !savedToFirebase) {
+        return NextResponse.json(
+          { ok: false, message: json.message || "Failed to update approval in Google Sheet." },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        source: savedToFirebase ? "firebase+sheet" : "sheet",
+        srNo,
+        approvalStatus: status,
+        approvalRemark: remark,
+        approvedAt,
+      });
+    } catch (err) {
+      if (!savedToFirebase) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: err instanceof Error ? err.message : "Failed to update Google Sheet approval.",
+          },
+          { status: 502 }
+        );
+      }
+    }
+  }
+
+  if (savedToFirebase) {
     return NextResponse.json({
       ok: true,
-      source: "sheet",
+      source: "firebase",
       srNo,
       approvalStatus: status,
       approvalRemark: remark,
       approvedAt,
     });
-  } catch (err) {
-    return NextResponse.json(
-      {
-        ok: false,
-        message: err instanceof Error ? err.message : "Failed to update Google Sheet approval.",
-      },
-      { status: 502 }
-    );
   }
+
+  // 3. Fallback preview store when neither Firebase nor Apps Script URL is set yet
+  getPreviewApprovalsMap().set(srNo, {
+    approvalStatus: status,
+    approvalRemark: remark,
+    approvedAt,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    source: "preview",
+    srNo,
+    approvalStatus: status,
+    approvalRemark: remark,
+    approvedAt,
+  });
 }
