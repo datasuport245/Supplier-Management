@@ -3,12 +3,23 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupplierRow } from "@/lib/suppliers";
 import type {
+  BomComponent,
   BomRecord,
   ItemType,
   LocationType,
   MasterItem,
   MasterLocation,
 } from "@/lib/master-data";
+import {
+  fetchMasterFromFirestore,
+  fetchSuppliersFromFirestore,
+  saveBomToFirestore,
+  saveItemToFirestore,
+  saveLocationToFirestore,
+  updateBomStatusInFirestore,
+  updateItemStatusInFirestore,
+  updateLocationStatusInFirestore,
+} from "@/lib/firebase-db";
 
 type MasterTab = "suppliers" | "items" | "locations" | "bom";
 
@@ -68,19 +79,17 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
   async function loadAll() {
     setLoading(true);
     try {
-      const [supRes, masterRes] = await Promise.all([
-        fetch("/api/suppliers", { cache: "no-store" }),
-        fetch("/api/master", { cache: "no-store" }),
+      const [fsMaster, fsSup] = await Promise.all([
+        fetchMasterFromFirestore(),
+        fetchSuppliersFromFirestore(),
       ]);
-      const supJson = await supRes.json();
-      const masterJson = await masterRes.json();
-      const allSup: SupplierRow[] = Array.isArray(supJson?.data) ? supJson.data : [];
+      const allSup: SupplierRow[] = Array.isArray(fsSup) ? fsSup : [];
       setSuppliers(allSup.filter((s) => s.approvalStatus === "Accepted"));
-      setItems(Array.isArray(masterJson?.items) ? masterJson.items : []);
-      setLocations(Array.isArray(masterJson?.locations) ? masterJson.locations : []);
-      setBoms(Array.isArray(masterJson?.boms) ? masterJson.boms : []);
+      setItems(fsMaster?.items || []);
+      setLocations(fsMaster?.locations || []);
+      setBoms(fsMaster?.boms || []);
     } catch {
-      setFeedback({ type: "error", text: "Failed to load master lists." });
+      setFeedback({ type: "error", text: "Failed to load master lists from Firestore." });
     } finally {
       setLoading(false);
     }
@@ -161,27 +170,29 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/master", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upsertItem",
-          id: editingItemId || undefined,
-          code: itemCode,
-          name: itemName,
-          type: itemType,
-          unit: itemUnit,
-          reorderLevel: Number(itemReorder) || 0,
-          defaultSupplier: itemSupplier,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) throw new Error(json?.message || "Failed to save item.");
-      setItems(json.items);
+      const code = itemCode.trim().toUpperCase();
+      const name = itemName.trim();
+      if (!code || !name) throw new Error("Item code and name are required.");
+      const existing = editingItemId ? items.find((i) => i.id === editingItemId) : undefined;
+      const saved: MasterItem = {
+        id: editingItemId || `item-${Date.now()}`,
+        code,
+        name,
+        type: itemType,
+        unit: itemUnit.trim() || "pcs",
+        reorderLevel: Math.max(0, Number(itemReorder) || 0),
+        defaultSupplier: itemSupplier.trim() || "—",
+        status: existing?.status || "Active",
+        createdAt: existing?.createdAt || new Date().toISOString().slice(0, 10),
+      };
+      await saveItemToFirestore(saved);
+      setItems((prev) =>
+        editingItemId ? prev.map((i) => (i.id === editingItemId ? saved : i)) : [saved, ...prev]
+      );
       setItemModalOpen(false);
       setFeedback({
         type: "success",
-        text: editingItemId ? "Item updated." : `Item "${itemCode.toUpperCase()}" added.`,
+        text: editingItemId ? "Item updated in Firestore." : `Item "${code}" added to Firestore.`,
       });
     } catch (err) {
       setFeedback({
@@ -198,16 +209,25 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
     id: string
   ) {
     try {
-      const res = await fetch("/api/master", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, id }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) throw new Error(json?.message || "Failed to update status.");
-      if (json.items) setItems(json.items);
-      if (json.locations) setLocations(json.locations);
-      if (json.boms) setBoms(json.boms);
+      if (action === "toggleItemStatus") {
+        const target = items.find((i) => i.id === id);
+        if (!target) return;
+        const next = target.status === "Active" ? "Inactive" : "Active";
+        await updateItemStatusInFirestore(id, next);
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: next } : i)));
+      } else if (action === "toggleLocationStatus") {
+        const target = locations.find((l) => l.id === id);
+        if (!target) return;
+        const next = target.status === "Active" ? "Inactive" : "Active";
+        await updateLocationStatusInFirestore(id, next);
+        setLocations((prev) => prev.map((l) => (l.id === id ? { ...l, status: next } : l)));
+      } else {
+        const target = boms.find((b) => b.id === id);
+        if (!target) return;
+        const next = target.status === "Active" ? "Inactive" : "Active";
+        await updateBomStatusInFirestore(id, next);
+        setBoms((prev) => prev.map((b) => (b.id === id ? { ...b, status: next } : b)));
+      }
     } catch (err) {
       setFeedback({
         type: "error",
@@ -239,27 +259,27 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/master", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upsertLocation",
-          id: editingLocId || undefined,
-          code: locCode,
-          name: locName,
-          type: locType,
-          description: locDesc,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) throw new Error(json?.message || "Failed to save location.");
-      setLocations(json.locations);
+      const code = locCode.trim().toUpperCase();
+      const name = locName.trim();
+      if (!code || !name) throw new Error("Location code and name are required.");
+      const existing = editingLocId ? locations.find((l) => l.id === editingLocId) : undefined;
+      const saved: MasterLocation = {
+        id: editingLocId || `loc-${Date.now()}`,
+        code,
+        name,
+        type: locType,
+        description: locDesc.trim(),
+        status: existing?.status || "Active",
+        createdAt: existing?.createdAt || new Date().toISOString().slice(0, 10),
+      };
+      await saveLocationToFirestore(saved);
+      setLocations((prev) =>
+        editingLocId ? prev.map((l) => (l.id === editingLocId ? saved : l)) : [...prev, saved]
+      );
       setLocModalOpen(false);
       setFeedback({
         type: "success",
-        text: editingLocId
-          ? "Location updated."
-          : `Location "${locCode.toUpperCase()}" added.`,
+        text: editingLocId ? "Location updated in Firestore." : `Location "${code}" added.`,
       });
     } catch (err) {
       setFeedback({
@@ -285,24 +305,40 @@ export default function MasterListsSection({ onGoToApproval }: MasterListsSectio
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/master", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "createBom",
-          bomCode,
-          finishedItemCode: bomFinishedCode,
-          components: bomComponents.map((c) => ({
-            itemCode: c.itemCode,
-            qtyPerUnit: Number(c.qtyPerUnit),
-          })),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) throw new Error(json?.message || "Failed to create BOM.");
-      setBoms(json.boms);
+      const code = bomCode.trim().toUpperCase();
+      const finishedCode = bomFinishedCode.trim().toUpperCase();
+      if (!code || !finishedCode) throw new Error("BOM code and finished product are required.");
+      const finishedItem = items.find((i) => i.code === finishedCode);
+      const components: BomComponent[] = bomComponents
+        .map((c) => {
+          const itemCodeVal = c.itemCode.trim().toUpperCase();
+          const qty = Number(c.qtyPerUnit);
+          if (!itemCodeVal || !qty || qty <= 0) return null;
+          const matched = items.find((i) => i.code === itemCodeVal);
+          return {
+            itemCode: itemCodeVal,
+            itemName: matched ? matched.name : itemCodeVal,
+            qtyPerUnit: qty,
+            unit: matched ? matched.unit : "pcs",
+          };
+        })
+        .filter((c): c is BomComponent => c !== null);
+      if (components.length === 0) {
+        throw new Error("Add at least one raw material component with valid quantity.");
+      }
+      const newBom: BomRecord = {
+        id: `bom-${Date.now()}`,
+        bomCode: code,
+        finishedItemCode: finishedCode,
+        finishedItemName: finishedItem ? finishedItem.name : finishedCode,
+        components,
+        status: "Active",
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      await saveBomToFirestore(newBom);
+      setBoms((prev) => [newBom, ...prev]);
       setBomModalOpen(false);
-      setFeedback({ type: "success", text: `BOM "${bomCode.toUpperCase()}" created.` });
+      setFeedback({ type: "success", text: `BOM "${code}" created in Firestore.` });
     } catch (err) {
       setFeedback({
         type: "error",

@@ -1,14 +1,10 @@
-import { redirect } from "next/navigation";
-import { isAuthenticated } from "@/lib/auth";
 import LoginForm from "@/components/LoginForm";
+import { RedirectIfAuthed } from "@/components/AuthGate";
 
-export const dynamic = "force-dynamic";
-
-export default async function LoginPage() {
-  const authed = await isAuthenticated();
-  if (authed) {
-    redirect("/dashboard");
-  }
-
-  return <LoginForm />;
+export default function LoginPage() {
+  return (
+    <RedirectIfAuthed>
+      <LoginForm />
+    </RedirectIfAuthed>
+  );
 }

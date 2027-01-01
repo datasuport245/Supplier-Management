@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { signOut } from "firebase/auth";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 export default function LogoutButton() {
   const router = useRouter();
@@ -10,9 +12,13 @@ export default function LogoutButton() {
   async function handleLogout() {
     setLoading(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/");
-      router.refresh();
+      if (isFirebaseConfigured()) {
+        const auth = getFirebaseAuth();
+        if (auth) await signOut(auth);
+      } else {
+        await fetch("/api/auth/logout", { method: "POST" });
+      }
+      router.replace("/");
     } finally {
       setLoading(false);
     }

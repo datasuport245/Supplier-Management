@@ -1,9 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { isAuthenticated } from "@/lib/auth";
 import LogoutButton from "@/components/LogoutButton";
-
-export const dynamic = "force-dynamic";
+import { AuthGate } from "@/components/AuthGate";
 
 interface ModuleItem {
   id: string;
@@ -46,13 +43,9 @@ const MODULES: ModuleItem[] = [
   },
 ];
 
-export default async function DashboardPage() {
-  const authed = await isAuthenticated();
-  if (!authed) {
-    redirect("/");
-  }
-
+export default function DashboardPage() {
   return (
+    <AuthGate>
     <div className="menu-scene">
       <div className="ambient-grid" aria-hidden="true" />
       <div className="ambient-orb orb-1" aria-hidden="true" />
@@ -228,5 +221,6 @@ export default async function DashboardPage() {
         </section>
       </main>
     </div>
+    </AuthGate>
   );
 }

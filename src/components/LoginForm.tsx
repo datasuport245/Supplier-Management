@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
+const DEFAULT_EMAIL = (
+  process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || "datasuport245@gmail.com"
+).trim();
+
 export default function LoginForm() {
   const router = useRouter();
   const firebaseEnabled = isFirebaseConfigured();
 
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
@@ -59,9 +62,12 @@ export default function LoginForm() {
           return;
         }
         try {
-          const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-          const idToken = await cred.user.getIdToken();
-          payload = { idToken };
+          await signInWithEmailAndPassword(auth, DEFAULT_EMAIL, password);
+          setStatus("success");
+          setTimeout(() => {
+            router.push("/dashboard");
+          }, 500);
+          return;
         } catch (err: unknown) {
           const code =
             err && typeof err === "object" && "code" in err
@@ -220,38 +226,9 @@ export default function LoginForm() {
             </div>
 
             <h1 className="login-title">YFT SYSTEM</h1>
-            <p className="login-subtitle">
-              {firebaseEnabled
-                ? "Sign in with your Firebase account"
-                : "Enter access password to continue"}
-            </p>
+            <p className="login-subtitle">Enter access password to continue</p>
 
             <form onSubmit={handleSubmit} className="login-form" autoComplete="off">
-              {firebaseEnabled && (
-                <div className="input-group">
-                  <span className="input-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-10 5L2 7" />
-                    </svg>
-                  </span>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (error) setError("");
-                    }}
-                    className="login-input"
-                    placeholder="Enter email address"
-                    aria-label="Email"
-                    required
-                    autoFocus
-                    disabled={status !== "idle"}
-                  />
-                </div>
-              )}
-
               <div className="input-group">
                 <span className="input-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
@@ -273,7 +250,7 @@ export default function LoginForm() {
                   placeholder="Enter password"
                   aria-label="Password"
                   required
-                  autoFocus={!firebaseEnabled}
+                  autoFocus
                   disabled={status !== "idle"}
                 />
 

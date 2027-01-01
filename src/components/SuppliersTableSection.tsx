@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { SupplierRow } from "@/app/api/suppliers/route";
+import type { SupplierRow } from "@/lib/suppliers";
+import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
 
 export default function SuppliersTableSection() {
   const [rows, setRows] = useState<SupplierRow[]>([]);
@@ -13,10 +14,9 @@ export default function SuppliersTableSection() {
   async function fetchSuppliers() {
     setLoading(true);
     try {
-      const res = await fetch("/api/suppliers", { cache: "no-store" });
-      const json = await res.json();
-      setRows(Array.isArray(json?.data) ? json.data : []);
-      setSource(json?.source === "sheet" ? "sheet" : json?.ok ? "preview" : "error");
+      const data = await fetchSuppliersFromFirestore();
+      setRows(Array.isArray(data) ? data : []);
+      setSource(data ? "sheet" : "preview");
       setLastUpdated(
         new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       );
