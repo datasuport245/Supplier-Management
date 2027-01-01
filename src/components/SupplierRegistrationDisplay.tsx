@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
 
 const INDUSTRY_OPTIONS = [
   "Manufacturing",
@@ -211,16 +212,18 @@ export default function SupplierRegistrationDisplay() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/suppliers", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active) return;
-        if (typeof json?.nextSrNo === "string" && json.nextSrNo) {
-          setForm((prev) => ({ ...prev, srNo: json.nextSrNo }));
+    fetchSuppliersFromFirestore()
+      .then((rows) => {
+        if (!active || !Array.isArray(rows) || rows.length === 0) return;
+        let maxIdx = 0;
+        for (const row of rows) {
+          const m = String(row?.srNo || "").match(/-(\d+)$/);
+          if (m) maxIdx = Math.max(maxIdx, Number(m[1]));
         }
+        setForm((prev) => ({ ...prev, srNo: `YY/26-${maxIdx + 1}` }));
       })
       .catch(() => {
-        // Sheet integration pending
+        // Firestore read optional
       });
     return () => {
       active = false;

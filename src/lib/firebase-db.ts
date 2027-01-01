@@ -6,7 +6,11 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
-import type { ApprovalStatus, SupplierRow } from "@/lib/suppliers";
+import {
+  normalizeSheetRow,
+  type ApprovalStatus,
+  type SupplierRow,
+} from "@/lib/suppliers";
 import type { BomRecord, MasterItem, MasterLocation } from "@/lib/master-data";
 
 // Collection names in Cloud Firestore
@@ -103,6 +107,79 @@ export async function fetchMasterFromFirestore(): Promise<{
     items: itemsSnap.docs.map((d) => d.data() as MasterItem),
     locations: locsSnap.docs.map((d) => d.data() as MasterLocation),
     boms: bomsSnap.docs.map((d) => d.data() as BomRecord),
+  };
+}
+
+// Pull live rows from Google Apps Script (?action=list) and merge into Firestore
+// without overwriting existing Accepted/Rejected approval decisions.
+export async function syncSuppliersFromSheet(scriptUrl?: string): Promise<{
+  ok: boolean;
+  count: number;
+  message: string;
+}> {
+  const url = (scriptUrl || process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL || "").trim();
+  if (!url) {
+    return {
+      ok: false,
+      count: 0,
+      message: "NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL is not configured yet.",
+    };
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    return {
+      ok: false,
+      count: 0,
+      message: "Firebase Firestore is not initialized.",
+    };
+  }
+
+  const separator = url.includes("?") ? "&" : "?";
+  const res = await fetch(`${url}${separator}action=list&_=${Date.now()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Google Sheet responded with HTTP ${res.status}`);
+  }
+
+  const json = await res.json();
+  const rawRows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+  const normalizedRows: SupplierRow[] = rawRows.map((r: unknown, i: number) =>
+    normalizeSheetRow((r && typeof r === "object" ? r : {}) as Record<string, unknown>, i)
+  );
+
+  const existingSnap = await getDocs(collection(db, COLLECTIONS.suppliers));
+  const existingMap = new Map<string, SupplierRow>();
+  existingSnap.docs.forEach((d) => {
+    const data = d.data() as SupplierRow;
+    if (data?.srNo) existingMap.set(data.srNo, data);
+  });
+
+  await Promise.all(
+    normalizedRows.map((row) => {
+      const existing = existingMap.get(row.srNo);
+      const keepDecision = existing && existing.approvalStatus !== "Pending";
+      const merged: SupplierRow = keepDecision
+        ? {
+            ...row,
+            approvalStatus: existing.approvalStatus,
+            approvalRemark: existing.approvalRemark ?? row.approvalRemark,
+            approvedAt: existing.approvedAt || row.approvedAt,
+          }
+        : row;
+      return setDoc(
+        doc(db, COLLECTIONS.suppliers, docIdFromSrNo(merged.srNo)),
+        { ...merged, updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
+    })
+  );
+
+  return {
+    ok: true,
+    count: normalizedRows.length,
+    message: `Synced ${normalizedRows.length} row(s) from Google Sheet to Firestore.`,
   };
 }
 

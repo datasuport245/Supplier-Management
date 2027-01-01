@@ -7,6 +7,7 @@ import SupplierRegistrationDisplay from "@/components/SupplierRegistrationDispla
 import SuppliersTableSection from "@/components/SuppliersTableSection";
 import SupplierApprovalSection from "@/components/SupplierApprovalSection";
 import MasterListsSection from "@/components/MasterListsSection";
+import { fetchSuppliersFromFirestore } from "@/lib/firebase-db";
 
 export type WorkspaceView = "registration" | "approval" | "master";
 
@@ -21,14 +22,11 @@ export default function PortalWorkspace({ initialView = "registration" }: Portal
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/suppliers", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((json) => {
-        if (cancelled) return;
-        const rows = Array.isArray(json?.data) ? json.data : [];
+    fetchSuppliersFromFirestore()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
         const pending = rows.filter(
-          (r: { approvalStatus?: string }) =>
-            !r?.approvalStatus || r.approvalStatus === "Pending"
+          (r) => !r?.approvalStatus || r.approvalStatus === "Pending"
         ).length;
         setPendingCount(pending);
       })

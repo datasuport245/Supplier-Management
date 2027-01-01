@@ -11,3 +11,6 @@ out/
 # Misc
 *.tsbuildinfo
 next-env.d.ts
+
+# Firebase cache
+.firebase/
